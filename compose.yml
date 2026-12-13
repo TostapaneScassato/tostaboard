@@ -1,0 +1,11 @@
+services:
+  tostaboard:
+    container_name: tostaboard
+    image: busybox:stable       # !! will be replaced by Dockerfile
+    command: httpd -f -v -p 8082 -h /www
+    restart: unless-stopped
+    user: "65534:65534"         # nobody
+    ports:
+      - "8082:8082"
+    volumes:
+      - ./frontend:/www:ro
