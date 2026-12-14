@@ -16,6 +16,8 @@ type systemUsage struct {
 	CPUTemp *float64   `json:"cpuT"` // degreed celsius
 	RAM     *usageInfo `json:"ram"`
 	Disks   []diskInfo `json:"disks"`
+	IO      *ioInfo    `json:"io"`
+	Net     *netInfo   `json:"net"`
 }
 type diskInfo struct {
 	Mount string     `json:"mount"`
@@ -24,6 +26,14 @@ type diskInfo struct {
 type usageInfo struct {
 	Used  float64 `json:"used"`  //Gib
 	Total float64 `json:"total"` //Gib
+}
+type ioInfo struct {
+	Read  float64 `json:"read"`  //Mib/s
+	Write float64 `json:"write"` //Mib/s
+}
+type netInfo struct {
+	Download float64 `json:"download"`
+	Upload   float64 `json:"upload"`
 }
 
 type netdataResponse struct {
@@ -39,7 +49,6 @@ var cpuTempSens = "sensors.temperature_coretemp-isa-0000_temp1_Package_id_0_inpu
 func round2(x float64) float64 {
 	return math.Round(x*100) / 100
 }
-
 func getEnv(key, fallback string) string {
 	value := os.Getenv(key)
 
@@ -156,6 +165,46 @@ func fetchDisk(mount string) (*usageInfo, error) {
 
 	return &stats, nil
 }
+func fetchIO() (*ioInfo, error) {
+	values, err := fetchChart("system.io")
+	if err != nil {
+		return nil, err
+	}
+
+	read, ok := values["reads"]
+	if !ok {
+		return nil, fmt.Errorf("column 'reads' missing in system.io")
+	}
+	write, ok := values["writes"]
+	if !ok {
+		return nil, fmt.Errorf("column 'writes' missing in system.io")
+	}
+
+	return &ioInfo{
+		Read:  round2(math.Abs(read) / 1024),
+		Write: round2(math.Abs(write) / 1024),
+	}, nil
+}
+func fetchNet() (*netInfo, error) {
+	values, err := fetchChart("net.eno1")
+	if err != nil {
+		return nil, err
+	}
+
+	download, ok := values["received"]
+	if !ok {
+		return nil, fmt.Errorf("column 'received' missing in net.eno1")
+	}
+	upload, ok := values["sent"]
+	if !ok {
+		return nil, fmt.Errorf("column 'sent' missing in net.eno1")
+	}
+
+	return &netInfo{
+		Download: round2(math.Abs(download / 1000)),
+		Upload:   round2(math.Abs(upload / 1000)),
+	}, nil
+}
 
 func handleSystem(w http.ResponseWriter, r *http.Request) {
 	var stats systemUsage
@@ -186,6 +235,18 @@ func handleSystem(w http.ResponseWriter, r *http.Request) {
 		}
 		stats.Disks = append(stats.Disks, diskInfo{Mount: mount, Space: space})
 	}
+
+	io, err := fetchIO()
+	if err != nil {
+		log.Println("io:", err)
+	}
+	stats.IO = io
+
+	net, err := fetchNet()
+	if err != nil {
+		log.Println("net:", err)
+	}
+	stats.Net = net
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(stats)
