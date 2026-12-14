@@ -1,0 +1,45 @@
+html, body {
+   margin: 0;
+   height: 100%;
+}
+
+body {
+   display: flex;
+   flex-direction: column;
+   background-color: #111;
+   color: #eee;
+   font-family: system-ui, sans-serif;
+}
+
+#tabs {
+   flex: 1;
+   display: flex;
+   overflow-x: auto;
+   scroll-snap-type: x mandatory;
+   scrollbar-width: none;
+}
+#tabs::-webkit-scrollbar { display: none; }
+
+.tab {
+   flex: 0 0 100%;
+   scroll-snap-align: start;
+   overflow-y: auto;
+   box-sizing: border-box;
+   padding: 1rem;
+}
+
+#nav {
+   display: flex;
+}
+#nav button {
+   flex: 1;
+   padding: 1rem 0;
+   background: none;
+   border: none;
+   border-top: 2px solid transparent;
+   color: inherit;
+   font-size: 1rem;
+}
+#nav button.active {
+   border-top-color: currentColor;
+}

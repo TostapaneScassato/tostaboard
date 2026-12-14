@@ -1,1 +1,26 @@
-Hello, World!
+<!DOCTYPE html>
+<html lang="it">
+<head>
+   <meta charset="UTF-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+   <title>TostaBoard</title>
+   <link rel="stylesheet" href="style.css">
+</head>
+<body>
+   <main id="tabs">
+      <section class="tab" id="tab-system" data-tab="system">System</section>
+      <section class="tab" id="tab-clock"  data-tab="clock">Clock</section>
+      <section class="tab" id="tab-docker" data-tab="docker">Docker</section>
+      <section class="tab" id="tab-pihole" data-tab="pihole">Pihole</section>
+   </main>
+
+   <nav id="nav">
+      <button data-target="tab-system">System</button>
+      <button data-target="tab-clock">Clock</button>
+      <button data-target="tab-docker">Docker</button>
+      <button data-target="tab-pihole">Pihole</button>
+   </nav>
+
+   <script src="app.js"></script>
+</body>
+</html>
