@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sync"
 	"time"
 )
 
@@ -223,51 +224,91 @@ func fetchUptime() (*int64, error) {
 
 func handleSystem(w http.ResponseWriter, r *http.Request) {
 	var stats systemUsage
+	var wg sync.WaitGroup
 
-	cpu, err := fetchCPU()
-	if err != nil {
-		log.Println("cpu:", err)
-	}
-	stats.CPU = cpu
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
 
-	cpuT, err := fetchCPUTemp()
-	if err != nil {
-		log.Println("cpuT:", err)
-	}
-	stats.CPUTemp = cpuT
+		cpu, err := fetchCPU()
+		if err != nil {
+			log.Println("cpu:", err)
+		}
+		stats.CPU = cpu
+	}()
 
-	ram, err := fetchRAM()
-	if err != nil {
-		log.Println("ram:", err)
-	}
-	stats.RAM = ram
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+
+		cpuT, err := fetchCPUTemp()
+		if err != nil {
+			log.Println("cpuT:", err)
+		}
+		stats.CPUTemp = cpuT
+	}()
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+
+		ram, err := fetchRAM()
+		if err != nil {
+			log.Println("ram:", err)
+		}
+		stats.RAM = ram
+	}()
 
 	mounts := []string{"/", "/srv/bulk", "/srv/backup"}
-	for _, mount := range mounts {
-		space, err := fetchDisk(mount)
+	stats.Disks = make([]diskInfo, len(mounts))
+
+	for i, mount := range mounts {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+
+			space, err := fetchDisk(mount)
+			if err != nil {
+				log.Println("disk", mount+":", err)
+			}
+			stats.Disks[i] = diskInfo{Mount: mount, Space: space}
+		}()
+	}
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+
+		io, err := fetchIO()
 		if err != nil {
-			log.Println("disk", mount+":", err)
+			log.Println("io:", err)
 		}
-		stats.Disks = append(stats.Disks, diskInfo{Mount: mount, Space: space})
-	}
+		stats.IO = io
+	}()
 
-	io, err := fetchIO()
-	if err != nil {
-		log.Println("io:", err)
-	}
-	stats.IO = io
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
 
-	net, err := fetchNet()
-	if err != nil {
-		log.Println("net:", err)
-	}
-	stats.Net = net
+		net, err := fetchNet()
+		if err != nil {
+			log.Println("net:", err)
+		}
+		stats.Net = net
+	}()
 
-	secs, err := fetchUptime()
-	if err != nil {
-		log.Println("uptime:", err)
-	}
-	stats.Uptime = secs
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+
+		secs, err := fetchUptime()
+		if err != nil {
+			log.Println("uptime:", err)
+		}
+		stats.Uptime = secs
+	}()
+
+	wg.Wait()
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(stats)
