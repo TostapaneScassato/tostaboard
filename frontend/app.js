@@ -1,9 +1,14 @@
-const tabs = document.querySelectorAll(".tab");
-const buttons = document.querySelectorAll("#nav button");
+const TABS = document.querySelectorAll(".tab");
+const BUTTONS = document.querySelectorAll("#nav button");
+const DISK_NAMES = {
+   "/": "Root",
+   "/srv/bulk": "Bulk",
+   "/srv/backup": "Backup",
+};
 
 let activeTab = null;
 
-buttons.forEach((button) => {
+BUTTONS.forEach((button) => {
    button.addEventListener("click", () => {
       const target = document.getElementById(button.dataset.target);
       target.scrollIntoView({ behavior: "smooth" });
@@ -18,7 +23,7 @@ const observer = new IntersectionObserver(
          activeTab = entry.target.dataset.tab;
          refresh();
 
-         buttons.forEach((b) => {
+         BUTTONS.forEach((b) => {
             b.classList.toggle("active", b.dataset.target === entry.target.id);
          });
 
@@ -26,11 +31,11 @@ const observer = new IntersectionObserver(
       });
    },
    {
-      root: document.getElementById("tabs"),
+      root: document.getElementById("TABS"),
       threshold: 0.6,
    }
 );
-tabs.forEach((tab) => observer.observe(tab));
+TABS.forEach((tab) => observer.observe(tab));
 
 function show(id, value, unit = "") {
    document.getElementById(id).textContent=
@@ -45,6 +50,39 @@ function renderSystem(data) {
       show("sys-ram", data.ram.used + " / " + data.ram.total, " GiB");
    } else {
       show("sys-ram", null);
+   }
+
+   renderDisks(data.disks);
+}
+
+function formatSize(gib) {
+   return gib >=1024 ? (gib/1024).toFixed(2) + " Tib" : gib.toFixed(2) + " Gib";
+}
+
+function renderDisks(disks) {
+   const container = document.getElementById("sys-disks");
+   container.innerHTML = "";
+
+   for (const disk of disks ?? []) {
+      const name = DISK_NAMES[disk.mount] ?? disk.mount;
+      const row = document.createElement("div");
+      row.className = "disk";
+
+      if (!disk.space) {
+         row.innerHTML = `<div class="card"><span class="label">${name}</span><span class="value">—</span></div>`
+      } else {
+         const { used, total } = disk.space;
+         const perc = Math.round((used / total) * 100);
+         const level = perc >= 90? "crit" : perc >= 70? "warn" : ""
+
+         row.innerHTML = `
+         <div class="card">
+            <span class="label">${name}</span>
+            <span class="value">${formatSize(used)} / ${formatSize(total)} · ${perc} %</span>
+         </div>
+         <div class="bar"><div class="${level}" style="width: ${perc}%"></div></div>`;
+      }
+      container.appendChild(row)
    }
 }
 

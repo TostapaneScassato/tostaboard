@@ -15,3 +15,11 @@ services:
       - "8082:8082"
     volumes:
       - ./frontend:/frontend:ro
+    networks:
+      - tostaboard_net
+
+networks:
+  tostaboard_net:
+    ipam:
+      config:
+        - subnet: 10.88.0.0/24
