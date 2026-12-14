@@ -18,6 +18,7 @@ type systemUsage struct {
 	Disks   []diskInfo `json:"disks"`
 	IO      *ioInfo    `json:"io"`
 	Net     *netInfo   `json:"net"`
+	Uptime  *int64     `json:"uptime"`
 }
 type diskInfo struct {
 	Mount string     `json:"mount"`
@@ -205,6 +206,20 @@ func fetchNet() (*netInfo, error) {
 		Upload:   round2(math.Abs(upload / 1000)),
 	}, nil
 }
+func fetchUptime() (*int64, error) {
+	values, err := fetchChart("system.uptime")
+	if err != nil {
+		return nil, err
+	}
+
+	v, ok := values["uptime"]
+	if !ok {
+		return nil, fmt.Errorf("column 'uptime' missing in system.uptime")
+	}
+
+	secs := int64(v)
+	return &secs, nil
+}
 
 func handleSystem(w http.ResponseWriter, r *http.Request) {
 	var stats systemUsage
@@ -247,6 +262,12 @@ func handleSystem(w http.ResponseWriter, r *http.Request) {
 		log.Println("net:", err)
 	}
 	stats.Net = net
+
+	secs, err := fetchUptime()
+	if err != nil {
+		log.Println("uptime:", err)
+	}
+	stats.Uptime = secs
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(stats)
