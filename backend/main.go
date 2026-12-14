@@ -320,6 +320,10 @@ func main() {
 	mux.HandleFunc("GET /api/system", handleSystem)
 
 	port := getEnv("PORT", "8082")
+	
+	frontendDir := getEnv("FRONTEND_DIR", "./frontend")
+	mux.Handle("/", http.FileServer(http.Dir(frontendDir)))
+
 	log.Println("listening on :" + port)
 	log.Fatal(http.ListenAndServe(":"+port, mux))
 }

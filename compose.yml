@@ -1,11 +1,17 @@
 services:
   tostaboard:
     container_name: tostaboard
-    image: busybox:stable       # !! will be replaced by Dockerfile
+    build: .
+    image: tostaboard:latest
+    pull_policy: build
     command: httpd -f -v -p 8082 -h /www
     restart: unless-stopped
-    user: "65534:65534"         # nobody
+    user: "65534:65534" # nobody
+    environment:
+      - PORT=8082
+      - NETDATA_URL=http://192.168.1.3:19999
+      - FRONTEND_DIR=/frontend
     ports:
       - "8082:8082"
     volumes:
-      - ./frontend:/www:ro
+      - ./frontend:/frontend:ro
