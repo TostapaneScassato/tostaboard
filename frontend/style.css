@@ -59,12 +59,13 @@ body {
    height: 100%;
    display: grid;
    grid-template-columns: repeat(5, 1fr);
-   grid-template-rows: 1fr 1fr;
+   grid-template-rows: repeat(4, 1fr);
    gap: 0.5rem;
 }
 #panel-cpu, #panel-ram,
-#panel-net, #panel-io  { grid-column: span 2; }
-#panel-disks { grid-column: span 1; grid-row: span 2;}
+#panel-net, #panel-io  { grid-column: span 2; grid-row: span 2;}
+#panel-disks { grid-column: span 1; grid-row: span 3;}
+#panel-uptime { justify-content: center; }
 
 /* panels */
 .panel {
@@ -91,6 +92,7 @@ body {
 .chart {
    flex: 1;
    min-height: 0;
+   overflow: hidden;
 }
 
 /* disks and bars */
@@ -100,7 +102,7 @@ body {
    justify-content: space-around;
    height: 100%;
 }
-.disks .panel-head { margin-bottom: 0.25rem; }
+.disks .panel-head { margin-bottom: 0.25rem;}
 
 .bar {
    height: 6px;
