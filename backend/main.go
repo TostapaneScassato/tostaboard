@@ -12,13 +12,18 @@ import (
 )
 
 type systemUsage struct {
-	CPU     *float64 `json:"cpu"`  // percent
-	CPUTemp *float64 `json:"cpuT"` // degreed celsius
-	RAM     *ramInfo `json:"ram"`
+	CPU     *float64   `json:"cpu"`  // percent
+	CPUTemp *float64   `json:"cpuT"` // degreed celsius
+	RAM     *usageInfo `json:"ram"`
+	Disks   []diskInfo `json:"disks"`
 }
-type ramInfo struct {
-	Used  float64 `json:"used"`  //Mib
-	Total float64 `json:"total"` //Mib
+type diskInfo struct {
+	Mount string     `json:"mount"`
+	Space *usageInfo `json:"space"`
+}
+type usageInfo struct {
+	Used  float64 `json:"used"`  //Gib
+	Total float64 `json:"total"` //Gib
 }
 
 type netdataResponse struct {
@@ -107,7 +112,7 @@ func fetchCPUTemp() (*float64, error) {
 	stats = round2(stats)
 	return &stats, nil
 }
-func fetchRAM() (*ramInfo, error) {
+func fetchRAM() (*usageInfo, error) {
 	values, err := fetchChart("system.ram")
 	if err != nil {
 		return nil, err
@@ -123,7 +128,29 @@ func fetchRAM() (*ramInfo, error) {
 		total += v
 	}
 
-	var stats ramInfo
+	var stats usageInfo
+	stats.Used = round2(used / 1024)
+	stats.Total = round2(total / 1024)
+
+	return &stats, nil
+}
+func fetchDisk(mount string) (*usageInfo, error) {
+	values, err := fetchChart("disk_space." + mount)
+	if err != nil {
+		return nil, err
+	}
+
+	used, ok := values["used"]
+	if !ok {
+		return nil, fmt.Errorf("column 'used' missing in disk_space.%s", mount)
+	}
+
+	total := 0.0
+	for _, v := range values {
+		total += v
+	}
+
+	var stats usageInfo
 	stats.Used = round2(used)
 	stats.Total = round2(total)
 
@@ -150,6 +177,15 @@ func handleSystem(w http.ResponseWriter, r *http.Request) {
 		log.Println("ram:", err)
 	}
 	stats.RAM = ram
+
+	mounts := []string{"/", "/srv/bulk", "/srv/backup"}
+	for _, mount := range mounts {
+		space, err := fetchDisk(mount)
+		if err != nil {
+			log.Println("disk", mount+":", err)
+		}
+		stats.Disks = append(stats.Disks, diskInfo{Mount: mount, Space: space})
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(stats)
