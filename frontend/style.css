@@ -43,3 +43,12 @@ body {
 #nav button.active {
    border-top-color: currentColor;
 }
+
+.card {
+   display: flex;
+   justify-content: space-between;
+   padding: 0.75rem 0;
+   border-bottom: 1px solid #333;
+}
+.label { color: #999; }
+.value { font-variant-numeric: tabular-nums; }

@@ -8,10 +8,24 @@
 </head>
 <body>
    <main id="tabs">
-      <section class="tab" id="tab-system" data-tab="system">System</section>
-      <section class="tab" id="tab-clock"  data-tab="clock">Clock</section>
-      <section class="tab" id="tab-docker" data-tab="docker">Docker</section>
-      <section class="tab" id="tab-pihole" data-tab="pihole">Pihole</section>
+      <section class="tab" id="tab-system" data-tab="system">
+         <div class="card"><span class="label">CPU</span>       <span class="value" id="sys-cpu">-</span></div>
+         <div class="card"><span class="label">CPU Temp</span>  <span class="value" id="sys-cputemp">-</span></div>
+         <div class="card"><span class="label">RAM</span>       <span class="value" id="sys-ram">-</span></div>
+         <div class="card"><span class="label">Disk Usage</span><span class="value" id="sys-disks">-</span></div>
+         <div class="card"><span class="label">Disk I/O</span>  <span class="value" id="sys-io">-</span></div>
+         <div class="card"><span class="label">Network</span>   <span class="value" id="sys-net">-</span></div>
+         <div class="card"><span class="label">Uptime</span>    <span class="value" id="sys-uptime">-</span></div>
+      </section>
+      
+      <section class="tab" id="tab-clock"  data-tab="clock">
+      </section>
+      
+      <section class="tab" id="tab-docker" data-tab="docker">
+      </section>
+      
+      <section class="tab" id="tab-pihole" data-tab="pihole">
+      </section>
    </main>
 
    <nav id="nav">
