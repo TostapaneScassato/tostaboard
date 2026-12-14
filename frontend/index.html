@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
    <meta charset="UTF-8">
    <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,15 +7,53 @@
    <link rel="stylesheet" href="style.css">
 </head>
 <body>
+   <nav id="nav">
+      <button data-target="tab-system">System</button>
+      <button data-target="tab-clock">Clock</button>
+      <button data-target="tab-docker">Docker</button>
+      <button data-target="tab-pihole">Pihole</button>
+   </nav>
+
    <main id="tabs">
       <section class="tab" id="tab-system" data-tab="system">
-         <div class="card"><span class="label">CPU</span>       <span class="value" id="sys-cpu">-</span></div>
-         <div class="card"><span class="label">CPU Temp</span>  <span class="value" id="sys-cputemp">-</span></div>
-         <div class="card"><span class="label">RAM</span>       <span class="value" id="sys-ram">-</span></div>
-         <div class="card"><span class="label">Disk Usage</span><span class="value" id="sys-disks">-</span></div>
-         <div class="card"><span class="label">Disk I/O</span>  <span class="value" id="sys-io">-</span></div>
-         <div class="card"><span class="label">Network</span>   <span class="value" id="sys-net">-</span></div>
-         <div class="card"><span class="label">Uptime</span>    <span class="value" id="sys-uptime">-</span></div>
+         <div class="sys-grid">
+            <div class="panel" id="panel-cpu">
+               <div class="panel-head">
+                  <span class="label">CPU</span>
+                  <span class="value" id="sys-cputemp">-</span>
+                  <span class="value" id="sys-cpu">-</span>
+               </div>
+               <div class="chart" id="chart-cpu"></div>
+            </div>
+            <div class="panel" id="panel-ram">
+               <div class="panel-head">
+                  <span class="label">RAM</span>
+                  <span class="value" id="sys-ram">-</span>
+               </div>
+               <div class="chart" id="chart-ram"></div>
+            </div>
+            <div class="panel" id="panel-disks">
+               <div id="sys-disks"></div>
+               <div class="panel-head spacer">
+                  <span class="label">Uptime</span>
+                  <span class="value" id="sys-uptime">-</span>
+               </div>
+            </div>
+            <div class="panel" id="panel-net">
+               <div class="panel-head">
+                  <span class="label">Network</span>
+                  <span class="value" id="sys-net">-</span>
+               </div>
+               <div class="chart" id="chart-net"></div>
+            </div>
+            <div class="panel" id="panel-io">
+               <div class="panel-head">
+                  <span class="label">Disk I/O</span>
+                  <span class="value" id="sys-io">-</span>
+               </div>
+               <div class="chart" id="chart-io"></div>
+            </div>
+         </div>
       </section>
       
       <section class="tab" id="tab-clock"  data-tab="clock">
@@ -27,13 +65,6 @@
       <section class="tab" id="tab-pihole" data-tab="pihole">
       </section>
    </main>
-
-   <nav id="nav">
-      <button data-target="tab-system">System</button>
-      <button data-target="tab-clock">Clock</button>
-      <button data-target="tab-docker">Docker</button>
-      <button data-target="tab-pihole">Pihole</button>
-   </nav>
 
    <script src="app.js"></script>
 </body>

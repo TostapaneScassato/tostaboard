@@ -5,14 +5,39 @@ html, body {
 
 body {
    display: flex;
-   flex-direction: column;
+   flex-direction: row;
    background-color: #111;
    color: #eee;
    font-family: system-ui, sans-serif;
+   font-size: 14px;
 }
+
+/* navigation buttons */
+#nav {
+   display: flex;
+   flex-direction: column;
+   width: 56px;
+   min-width: min-content;
+   flex-shrink: 0;
+}
+#nav button {
+   flex: 1;
+   background: none;
+   border: none;
+   border-left: 2px solid transparent;
+   color: inherit;
+   font-size: 1.2rem;
+}
+#nav button.active {
+   border-left-color: currentColor;
+   background-color: #1b1b1b;
+}
+
+/* scroller */
 
 #tabs {
    flex: 1;
+   min-width: 0;
    display: flex;
    overflow-x: auto;
    scroll-snap-type: x mandatory;
@@ -23,44 +48,60 @@ body {
 .tab {
    flex: 0 0 100%;
    scroll-snap-align: start;
-   overflow-y: auto;
    box-sizing: border-box;
-   padding: 1rem;
+   padding: 0.5rem;
+   height: 100%;
+   overflow: hidden;
 }
 
-#nav {
+/* system grid */
+.sys-grid {
+   height: 100%;
+   display: grid;
+   grid-template-columns: repeat(5, 1fr);
+   grid-template-rows: 1fr 1fr;
+   gap: 0.5rem;
+}
+#panel-cpu, #panel-ram,
+#panel-net, #panel-io  { grid-column: span 2; }
+#panel-disks { grid-column: span 1; grid-row: span 2;}
+
+/* panels */
+.panel {
+   background-color: #1b1b1b;
+   border-radius: 6px;
+   padding: 0.4rem 0.6rem;
    display: flex;
+   flex-direction: column;
+   min-width: 0;
+   min-height: 0;
 }
-#nav button {
-   flex: 1;
-   padding: 1rem 0;
-   background: none;
-   border: none;
-   border-top: 2px solid transparent;
-   color: inherit;
-   font-size: 1rem;
-}
-#nav button.active {
-   border-top-color: currentColor;
-}
-
-.card {
+.panel-head {
    display: flex;
    justify-content: space-between;
-   padding: 0.75rem 0;
-   border-bottom: 1px solid #333;
+   gap: 0.5rem;
 }
+.panel-head.spacer { margin-top: auto; }
 .label { color: #999; }
-.value { font-variant-numeric: tabular-nums; }
+.value {
+   font-variant-numeric: tabular-nums;
+   white-space: nowrap;
+}
 
-.disk {
-   padding: 0.75rem 0;
-   border-bottom: 1px solid #333;
+.chart {
+   flex: 1;
+   min-height: 0;
 }
-.disk .card {
-   border-bottom: none;
-   padding: 0 0 0.4rem 0;
+
+/* disks and bars */
+#sys-disks {
+   display: flex;
+   flex-direction: column;
+   justify-content: space-around;
+   height: 100%;
 }
+.disks .panel-head { margin-bottom: 0.25rem; }
+
 .bar {
    height: 6px;
    background-color: #333;
@@ -69,6 +110,7 @@ body {
 }
 .bar > div {
    height: 100%;
+   width: 0;
    background-color: #4caf50;
 }
 .bar > div.warn { background-color: #ffb300; }

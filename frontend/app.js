@@ -31,7 +31,7 @@ const observer = new IntersectionObserver(
       });
    },
    {
-      root: document.getElementById("TABS"),
+      root: document.getElementById("tabs"),
       threshold: 0.6,
    }
 );
@@ -56,7 +56,7 @@ function renderSystem(data) {
 }
 
 function formatSize(gib) {
-   return gib >=1024 ? (gib/1024).toFixed(2) + " Tib" : gib.toFixed(2) + " Gib";
+   return gib >=1024 ? (gib/1024).toFixed(2) + " Tib" : gib.toFixed(2) + " GiB";
 }
 
 function renderDisks(disks) {
@@ -66,7 +66,7 @@ function renderDisks(disks) {
    for (const disk of disks ?? []) {
       const name = DISK_NAMES[disk.mount] ?? disk.mount;
       const row = document.createElement("div");
-      row.className = "disk";
+      row.className = "disks";
 
       if (!disk.space) {
          row.innerHTML = `<div class="card"><span class="label">${name}</span><span class="value">—</span></div>`
@@ -77,10 +77,15 @@ function renderDisks(disks) {
 
          row.innerHTML = `
          <div class="card">
-            <span class="label">${name}</span>
-            <span class="value">${formatSize(used)} / ${formatSize(total)} · ${perc} %</span>
+            <div class="panel-head">
+               <span class="label">${name}</span>
+               <span class="value">${perc}%</span>
+            </div>
+            <div class="bar"><div class="${level}" style="width: ${perc}%"></div></div>
+            <span class="value">Used: ${formatSize(used)}</span>
+            <span class="value"> Total: ${formatSize(total)}</span>
          </div>
-         <div class="bar"><div class="${level}" style="width: ${perc}%"></div></div>`;
+         `;
       }
       container.appendChild(row)
    }
