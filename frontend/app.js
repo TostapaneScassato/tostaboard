@@ -15,15 +15,16 @@ const history = {
    net: [[], [], []],// time, download, upload
    io:  [[], [], []],// time, read, write
 }
+
+let activeTab = null;
+let ramTotal = null;
+
 const charts = {
    cpu: makeChart("chart-cpu", [GREEN],        ()            => [0, 100]),
    ram: makeChart("chart-ram", [GREEN],        (u, min, max) => [0, ramTotal ?? max]),
    net: makeChart("chart-net", [BLUE, ORANGE], (u, min, max) => [0, Math.max(max, 1)]),
    io:  makeChart("chart-io",  [BLUE, ORANGE], (u, min, max) => [0, Math.max(max, 1)]),
 }
-
-let activeTab = null;
-let ramTotal = null;
 
 BUTTONS.forEach((button) => {
    button.addEventListener("click", () => {
@@ -63,7 +64,7 @@ function push(series, t, ...values) {
    series[0].push(t);
    values.forEach((v, i) => series[i + 1].push(v ?? null));
 
-   while (series[0].lenght > 0 && series[0][0] < t - WINDOW) {
+   while (series[0].length > 0 && series[0][0] < t - WINDOW) {
       series.forEach((column) => column.shift());
    }
 }
@@ -120,11 +121,15 @@ function renderSystem(data) {
    renderDisks(data.disks);
 
    if (data.net) {
-      show("sys-net", "↑" + data.net.upload + " MiB/s  ", "  ↓" + data.net.download + " MiB/s")
+      show("sys-net", "↑" + data.net.upload + " Mbit/s  ", "  ↓" + data.net.download + " Mbit/s")
+   } else {
+      show("sys-net", null);
    }
 
    if (data.io) {
-      show("sys-io", "↑" + data.io.read + " MiB/s  ", "  ↓" + data.io.write + " MiB/s")
+      show("sys-io", "R. " + data.io.read + " MiB/s  ", "  W. " + data.io.write + " MiB/s")
+   } else {
+      show("sys-io", null);
    }
 
    show("sys-uptime", formatUptime(data.uptime));
@@ -141,7 +146,7 @@ function renderSystem(data) {
 }
 
 function formatSize(gib) {
-   return gib >=1024 ? (gib/1024).toFixed(2) + " Tib" : gib.toFixed(2) + " GiB";
+   return gib >=1024 ? (gib/1024).toFixed(2) + " TiB" : gib.toFixed(2) + " GiB";
 }
 
 function renderDisks(disks) {
