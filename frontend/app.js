@@ -40,6 +40,7 @@ const observer = new IntersectionObserver(
 
          activeTab = entry.target.dataset.tab;
          refresh();
+         tickClock();
 
          BUTTONS.forEach((b) => {
             b.classList.toggle("active", b.dataset.target === entry.target.id);
@@ -205,17 +206,97 @@ function formatUptime(seconds) {
 }
 
 const sources = {
-   system: { url: "/api/system", render: renderSystem },
+   system: { url: "/api/system", render: renderSystem, every:  1000, last: 0 },
+   clock:  { url: "/api/clock",  render: renderClock,  every: 60000, last: 0 },
 };
 
-let busy = false;
+const TIME_FORMAT = new Intl.DateTimeFormat("en-GB", {
+   hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+});
+const DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
+   weekday: "long", day: "numeric", month: "long", year: "numeric",
+});
+const HOUR_FORMAT = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, });
 
+const WEATHER = {
+  0: ["☀️", "Clear sky"],         1: ["🌤️", "Mainly clear"],
+  2: ["⛅", "Partly cloudy"],     3: ["☁️", "Overcast"],
+  45: ["🌫️", "Fog"],              48: ["🌫️", "Rime fog"],
+  51: ["🌦️", "Light drizzle"],    53: ["🌦️", "Drizzle"],         55: ["🌧️", "Dense drizzle"],
+  56: ["🌧️", "Freezing drizzle"], 57: ["🌧️", "Freezing drizzle"],
+  61: ["🌧️", "Light rain"],       63: ["🌧️", "Rain"],            65: ["🌧️", "Heavy rain"],
+  66: ["🌧️", "Freezing rain"],    67: ["🌧️", "Freezing rain"],
+  71: ["🌨️", "Light snow"],       73: ["🌨️", "Snow"],            75: ["❄️", "Heavy snow"],
+  77: ["🌨️", "Snow grains"],
+  80: ["🌦️", "Light showers"],    81: ["🌧️", "Showers"],         82: ["⛈️", "Violent showers"],
+  85: ["🌨️", "Snow showers"],     86: ["❄️", "Heavy snow showers"],
+  95: ["⛈️", "Thunderstorm"],     96: ["⛈️", "Thunderstorm, hail"],
+  97: ["⛈️", "Heavy thunderstorm"], 99: ["⛈️", "Thunderstorm, heavy hail"],
+};
+
+function tickClock() {
+   if (activeTab !== "clock" || document.hidden) return;
+
+   const now = new Date();
+   document.getElementById("clock-time").textContent = TIME_FORMAT.format(now);
+   document.getElementById("clock-date").textContent = DATE_FORMAT.format(now);
+}
+
+function scheduleClock() {
+   tickClock();
+   setTimeout(scheduleClock, 1000 - (Date.now() % 1000));
+}
+scheduleClock();
+
+function describeWeather(code, isDay) {
+   const [icon, text] = WEATHER[code] ?? ["?", "Unknown"];
+   if (!isDay && (code === 0 || code === 1)) return ["🌙", text];
+   return [icon, text];
+}
+
+function renderClock(data) {
+   const w = data.weather;
+   const strip = document.getElementById("panel-hours");
+   strip.innerHTML = "";
+
+   if (!w) {
+      for (const id of ["weather-icon", "weather-temp", "weather-desc", "weather-feels"]) show(id, null);
+      return;
+   }
+
+   const [icon, text] = describeWeather(w.current.code, w.current.isDay);
+   show("weather-icon", icon);
+   show("weather-temp", Math.round(w.current.temp), "°");
+   show("weather-desc", text);
+   show("weather-feels", "Feels like " + Math.round(w.current.feels), "°");
+
+   for (const hour of w.hourly) {
+      const [hourIcon] = describeWeather(hour.code, hour.isDay);
+      const label = HOUR_FORMAT.format(new Date(hour.time * 1000));
+      const rain = hour.rain > 0? hour.rain + "%" : "";
+
+      strip.insertAdjacentHTML("beforeend", `
+         <div class="hour">
+            <span class="label">${label}</span>
+            <span class="hour-icon">${hourIcon}</span>   
+            <span class="value">${Math.round(hour.temp)}°</span>
+            <span class="hour-rain">${rain}</span>
+         </div>
+      `);
+   }
+}
+
+let busy = false;
 async function refresh() {
    const source = sources[activeTab];
+   const now = Date.now();
+
    if (!source)         return;
    if (busy)            return;
    if (document.hidden) return;
+   if (now - source.last < source.every) return;
 
+   source.last = now;
    busy = true;
    try {
       const response = await fetch(source.url);
