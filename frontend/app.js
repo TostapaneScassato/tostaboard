@@ -208,6 +208,7 @@ function formatUptime(seconds) {
 const sources = {
    system: { url: "/api/system", render: renderSystem, every:  1000, last: 0 },
    clock:  { url: "/api/clock",  render: renderClock,  every: 60000, last: 0 },
+   docker: { url: "/api/docker", render: renderDocker, every:  5000, last: 0 },
 };
 
 const TIME_FORMAT = new Intl.DateTimeFormat("en-GB", {
@@ -285,6 +286,83 @@ function renderClock(data) {
       `);
    }
 }
+
+let dockerData = null;
+let dockerSortMode = null;
+const LEVEL_RANK = { crit: 0, warn: 1, "": 2 };
+
+function levelOf(c) {
+   if (c.health === "unhealthy") return "crit";
+   if (c.state === "restarting" || c.state === "paused" || c.health === "starting") return "warn";
+   if (c.state !== "running") return "crit";
+   return "";
+}
+function formatMiB(mib) {
+   return mib >= 1024 ? (mib / 1024).toFixed(1) + "G" : Math.round(mib) + "M";
+}
+function sortContainers(list, mode) {
+   return [...list].sort((a, b) => {
+      const byLevel = LEVEL_RANK[levelOf(a)] - LEVEL_RANK[levelOf(b)];
+      if (byLevel !== 0) return byLevel;
+
+      if (mode === "name") return a.name.localeCompare(b.name);
+
+      const key = mode === "ram" ? "ram" : "cpu";
+      const step = mode === "ram" ? 50 : 0.5;
+      const diff = Math.round((b[key] ?? 0) / step) - Math.round((a[key] ?? 0) / step);
+
+      return diff !== 0 ? diff : a.name.localeCompare(b.name);
+   });
+}
+
+function renderDocker(data) {
+   dockerData = data;
+   if (dockerSortMode === null) dockerSortMode = data.sort;
+   drawDocker();
+}
+function drawDocker() {
+   const grid = document.getElementById("docker-grid");
+   const list = dockerData?.containers;
+
+   document.querySelectorAll("#docker-sort button").forEach((b) => {
+      b.classList.toggle("active", b.dataset.sort === dockerSortMode);
+   });
+
+   if (!list) {
+      show("docker-summary", null);
+      show("docker-totals", null);
+      grid.innerHTML = "";
+      return;
+   }
+
+   const running = list.filter((c) => c.state === "running").length;
+   const unhealthy = list.filter((c) => c.health === "unhealthy").length;
+   const cpu = list.reduce((sum, c) => sum + (c.cpu ?? 0), 0);
+   const ram = list.reduce((sum, c) => sum + (c.ram ?? 0), 0);
+   show("docker-summary", `${running} running - ${list.length - running} stopped - ${unhealthy} unhealthy`);
+   show("docker-totals", `CPU ${cpu.toFixed(1)}% - RAM ${formatMiB(ram)}`);
+
+   grid.innerHTML = "";
+   for (const c of sortContainers(list, dockerSortMode)) {
+      const cpuText = c.cpu === null ? "-" : c.cpu.toFixed(1) + "%";
+      const ramText = c.ram === null ? "-" : formatMiB(c.ram);
+      grid.insertAdjacentHTML("beforeend", `
+         <div class="ctr ${levelOf(c)}">
+            <div class="ctr-name">${c.name}</div>
+            <div class="ctr-stats">
+               <span>${cpuText}</span>
+               <span>${ramText}</span>
+            </div>
+         </div>
+      `);
+   }
+}
+document.querySelectorAll("#docker-sort button").forEach((b) => {
+   b.addEventListener("click", () => {
+      dockerSortMode = b.dataset.sort;
+      drawDocker();
+   });
+});
 
 let busy = false;
 async function refresh() {

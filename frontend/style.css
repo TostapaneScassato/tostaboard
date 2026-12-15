@@ -159,3 +159,66 @@ body {
 }
 .hour-icon { font-size: 1.6rem; }
 .hour-rain { color: #42a5f5; font-size: 0.8rem; min-height: 1em; }
+
+/* DOCKER */
+#tab-docker {
+   overflow-y: auto;
+   padding-top: 0;
+}
+
+#docker-bar {
+   position: sticky;
+   top: 0;
+   z-index: 1;
+   background-color: #111;
+   display: flex;
+   align-items: center;
+   gap: 1rem;
+   padding: 0.5rem 0;
+}
+#docker-sort {
+   margin-left: auto;
+   display: flex;
+   gap: 0.25rem;
+}
+#docker-sort button {
+   background-color: #1b1b1b;
+   border: 1px solid #333;
+   border-radius: 4px;
+   color: inherit;
+   padding: 0.2rem 0.6rem;
+}
+#docker-sort button.active { border-color: currentColor; }
+
+#docker-grid {
+   display: grid;
+   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+   gap: 0.4rem;
+}
+.ctr {
+   background-color: #1b1b1b;
+   border-radius: 6px;
+   border-left: 3px solid #4caf50;
+   padding: 0.35rem 0.5rem;
+   min-width: 0;
+}
+.ctr.warn {
+   border-left-color: #ffb300;
+   background: linear-gradient(90deg, rgba(255, 179, 0, 0.15), #1b1b1b 70%);
+}
+.ctr.crit {
+   border-left-color: #e53935;
+   background: linear-gradient(90deg, rgba(229, 57, 53, 0.2), #1b1b1b 70%);
+}
+.ctr-name {
+   white-space: nowrap;
+   overflow: hidden;
+   text-overflow: ellipsis;
+}
+.ctr-stats {
+   display: flex;
+   justify-content: space-between;
+   font-size: 0.8rem;
+   color: #999;
+   font-variant-numeric: tabular-nums;
+}
