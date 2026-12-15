@@ -13,10 +13,28 @@ services:
       - FRONTEND_DIR=/frontend
       - LATITUDE=${LATITUDE}
       - LONGITUDE=${LONGITUDE}
+      - DOCKER_URL=http://socket-proxy:2375
+      - DOCKER_SORT=cpu
     ports:
       - "8082:8082"
     volumes:
       - ./frontend:/frontend:ro
+    depends_on:
+      - socket-proxy
+    networks:
+      - tostaboard_net
+  socket-proxy:
+    container_name: tostaboard-socket-proxy
+    image: lscr.io/linuxserver/socket-proxy:latest
+    restart: unless-stopped
+    read_only: true
+    environment:
+      - CONTAINERS=1
+      - POST=0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    tmpfs:
+      - /run
     networks:
       - tostaboard_net
 

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
+	"strings"
 	"sync"
 	"time"
 )
@@ -77,6 +79,32 @@ type hourWeather struct {
 	Code  int     `json:"code"`
 	Rain  int     `json:"rain"`
 	IsDay bool    `json:"isDay"`
+}
+
+type dockerContainer struct {
+	Names  []string `json:"Names"`
+	State  string   `json:"State"`
+	Status string   `json:"Status"`
+}
+type allmetricsChart struct {
+	Dimensions map[string]struct {
+		Value float64 `json:"value"`
+	} `json:"dimensions"`
+}
+type containerUsage struct {
+	CPU *float64
+	RAM *float64
+}
+type dockerResponse struct {
+	Sort       string          `json:"sort"`
+	Containers []containerInfo `json:"containers"`
+}
+type containerInfo struct {
+	Name   string   `json:"name"`
+	State  string   `json:"state"`
+	Health string   `json:"health"`
+	CPU    *float64 `json:"cpu"`
+	RAM    *float64 `json:"ram"`
 }
 
 var httpClient = &http.Client{Timeout: 3 * time.Second}
@@ -447,12 +475,156 @@ func handleClock(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(resp)
 }
 
+/* docker */
+const cgroupFilter = "cgroup_*.cpu%20cgroup_*.mem_usage"
+
+var dockerURL = getEnv("DOCKER_URL", "http://socket-proxy:2375")
+var dockerSort = validSort(getEnv("DOCKER_SORT", "cpu"))
+
+func validSort(s string) string {
+	switch s {
+	case "cpu", "ram", "name":
+		return s
+	default:
+		return "cpu"
+	}
+}
+func healthOf(status string) string {
+	switch {
+	case strings.Contains(status, "(unhealthy)"):
+		return "unhealthy"
+	case strings.Contains(status, "(healthy)"):
+		return "healthy"
+	case strings.Contains(status, "(health: starting)"):
+		return "starting"
+	default:
+		return ""
+	}
+}
+
+func fetchContainers() ([]dockerContainer, error) {
+	resp, err := httpClient.Get(dockerURL + "/containers/json?all=1")
+	if err != nil {
+		return nil, fmt.Errorf("request to docker proxy failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("docker proxy returned status %d", resp.StatusCode)
+	}
+
+	var containers []dockerContainer
+	if err := json.NewDecoder(resp.Body).Decode(&containers); err != nil {
+		return nil, fmt.Errorf("invalid json from docker proxy: %w", err)
+	}
+	return containers, nil
+}
+
+func fetchContainerUsage() (map[string]containerUsage, error) {
+	resp, err := httpClient.Get(netdataURL + "/api/v1/allmetrics?format=json&filter=" + cgroupFilter)
+	if err != nil {
+		return nil, fmt.Errorf("request for container usage failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("netdata returned status %d for allmetrics", resp.StatusCode)
+	}
+
+	var charts map[string]allmetricsChart
+	if err := json.NewDecoder(resp.Body).Decode(&charts); err != nil {
+		return nil, fmt.Errorf("invalid json for allmetrics: %w", err)
+	}
+
+	cores := float64(runtime.NumCPU())
+	usage := make(map[string]containerUsage)
+
+	for key, chart := range charts {
+		rest, ok := strings.CutPrefix(key, "cgroup_")
+		if !ok {
+			continue
+		}
+
+		if name, ok := strings.CutSuffix(rest, ".cpu"); ok {
+			total := 0.0
+			for _, dim := range chart.Dimensions {
+				total += dim.Value
+			}
+			cpu := round2(total / cores)
+			u := usage[name]
+			u.CPU = &cpu
+			usage[name] = u
+		} else if name, ok := strings.CutSuffix(rest, ".mem_usage"); ok {
+			ram := round2(chart.Dimensions["ram"].Value)
+			u := usage[name]
+			u.RAM = &ram
+			usage[name] = u
+		}
+	}
+	return usage, nil
+}
+
+func handleDocker(w http.ResponseWriter, r *http.Request) {
+	resp := dockerResponse{Sort: dockerSort}
+	var (
+		wg         sync.WaitGroup
+		containers []dockerContainer
+		usage      map[string]containerUsage
+	)
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		var err error
+		containers, err = fetchContainers()
+		if err != nil {
+			log.Println("docker:", err)
+		}
+	}()
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		var err error
+		usage, err = fetchContainerUsage()
+		if err != nil {
+			log.Println("docker usage:", err)
+		}
+	}()
+
+	wg.Wait()
+
+	if containers != nil {
+		resp.Containers = []containerInfo{}
+		for _, c := range containers {
+			if len(c.Names) == 0 {
+				continue
+			}
+			info := containerInfo{
+				Name:   strings.TrimPrefix(c.Names[0], "/"),
+				State:  c.State,
+				Health: healthOf(c.Status),
+			}
+
+			if u, ok := usage[info.Name]; ok {
+				info.CPU = u.CPU
+				info.RAM = u.RAM
+			}
+			resp.Containers = append(resp.Containers, info)
+		}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(resp)
+}
+
 /* main */
 func main() {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/system", handleSystem)
 	mux.HandleFunc("GET /api/clock", handleClock)
+	mux.HandleFunc("GET /api/docker", handleDocker)
 
 	port := getEnv("PORT", "8082")
 
