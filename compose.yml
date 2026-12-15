@@ -11,6 +11,8 @@ services:
       - PORT=8082
       - NETDATA_URL=http://192.168.1.3:19999
       - FRONTEND_DIR=/frontend
+      - LATITUDE=${LATITUDE}
+      - LONGITUDE=${LONGITUDE}
     ports:
       - "8082:8082"
     volumes:

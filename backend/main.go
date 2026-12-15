@@ -43,6 +43,42 @@ type netdataResponse struct {
 	Data   [][]float64 `json:"data"`
 }
 
+type openMeteoResponse struct {
+	Current struct {
+		Temperature float64 `json:"temperature_2m"`
+		Apparent    float64 `json:"apparent_temperature"`
+		WeatherCode int     `json:"weather_code"`
+		IsDay       int     `json:"is_day"`
+	} `json:"current"`
+	Hourly struct {
+		Time          []int64   `json:"time"`
+		Temperature   []float64 `json:"temperature_2m"`
+		WeatherCode   []int     `json:"weather_code"`
+		Precipitation []int     `json:"precipitation_probability"`
+		IsDay         []int     `json:"is_day"`
+	} `json:"hourly"`
+}
+type clockResponse struct {
+	Weather *weatherInfo `json:"weather"`
+}
+type weatherInfo struct {
+	Current currentWeather `json:"current"`
+	Hourly  []hourWeather  `json:"hourly"`
+}
+type currentWeather struct {
+	Temp  float64 `json:"temp"`
+	Feels float64 `json:"feels"`
+	Code  int     `json:"code"`
+	IsDay bool    `json:"isDay"`
+}
+type hourWeather struct {
+	Time  int64   `json:"time"`
+	Temp  float64 `json:"temp"`
+	Code  int     `json:"code"`
+	Rain  int     `json:"rain"`
+	IsDay bool    `json:"isDay"`
+}
+
 var httpClient = &http.Client{Timeout: 3 * time.Second}
 var netdataURL = getEnv("NETDATA_URL", "http://192.168.1.3:19999")
 var cpuTempSens = "sensors.temperature_coretemp-isa-0000_temp1_Package_id_0_input"
@@ -314,13 +350,112 @@ func handleSystem(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(stats)
 }
 
+/* weather */
+const weatherTTL = 15 * time.Minute
+
+var latitude = getEnv("LATITUDE", "")
+var longitude = getEnv("LONGITUDE", "")
+var (
+	weatherMu      sync.Mutex
+	weatherCache   *weatherInfo
+	weatherNextTry time.Time
+)
+
+func fetchWeather() (*weatherInfo, error) {
+	if latitude == "" || longitude == "" {
+		return nil, fmt.Errorf("LATITUDE and LONGITUDE must be set")
+	}
+
+	params := url.Values{}
+	params.Set("latitude", latitude)
+	params.Set("longitude", longitude)
+	params.Set("current", "temperature_2m,apparent_temperature,weather_code,is_day")
+	params.Set("hourly", "temperature_2m,weather_code,precipitation_probability,is_day")
+	params.Set("forecast_hours", "9")
+	params.Set("timezone", "auto")
+	params.Set("timeformat", "unixtime")
+	requestURL := "https://api.open-meteo.com/v1/forecast?" + params.Encode()
+
+	resp, err := httpClient.Get(requestURL)
+	if err != nil {
+		return nil, fmt.Errorf("request to open-meteo failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("open-meteo returned status %d", resp.StatusCode)
+	}
+
+	var body openMeteoResponse
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return nil, fmt.Errorf("invalid json received from open-meteo: %w", err)
+	}
+
+	info := weatherInfo{
+		Current: currentWeather{
+			Temp:  body.Current.Temperature,
+			Feels: body.Current.Apparent,
+			Code:  body.Current.WeatherCode,
+			IsDay: body.Current.IsDay == 1,
+		},
+	}
+
+	h := body.Hourly
+	n := min(len(h.Time), len(h.Temperature), len(h.WeatherCode), len(h.Precipitation), len(h.IsDay))
+
+	for i := 1; i < n; i++ {
+		info.Hourly = append(info.Hourly, hourWeather{
+			Time:  h.Time[i],
+			Temp:  h.Temperature[i],
+			Code:  h.WeatherCode[i],
+			Rain:  h.Precipitation[i],
+			IsDay: h.IsDay[i] == 1,
+		})
+	}
+
+	return &info, nil
+}
+
+func getWeather() (*weatherInfo, error) {
+	weatherMu.Lock()
+	defer weatherMu.Unlock()
+
+	if time.Now().Before(weatherNextTry) {
+		return weatherCache, nil
+	}
+
+	fresh, err := fetchWeather()
+	if err != nil {
+		weatherNextTry = time.Now().Add(time.Minute)
+		return weatherCache, err
+	}
+
+	weatherCache = fresh
+	weatherNextTry = time.Now().Add(weatherTTL)
+	return fresh, nil
+}
+
+func handleClock(w http.ResponseWriter, r *http.Request) {
+	var resp clockResponse
+	weather, err := getWeather()
+	if err != nil {
+		log.Println("weather:", err)
+	}
+	resp.Weather = weather
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(resp)
+}
+
+/* main */
 func main() {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/system", handleSystem)
+	mux.HandleFunc("GET /api/clock", handleClock)
 
 	port := getEnv("PORT", "8082")
-	
+
 	frontendDir := getEnv("FRONTEND_DIR", "./frontend")
 	mux.Handle("/", http.FileServer(http.Dir(frontendDir)))
 
