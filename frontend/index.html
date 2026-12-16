@@ -90,6 +90,16 @@
       </section>
       
       <section class="tab" id="tab-pihole" data-tab="pihole">
+         <div class="ph-grid">
+            <div class="panel stat"><span class="label">Total Queries</span><span class="stat-value" id="ph-total">-</span></div>
+            <div class="panel stat"><span class="label">Blocked</span><span class="stat-value" id="ph-blocked">-</span></div>
+            <div class="panel stat"><span class="label">% blocked</span><span class="stat-value" id="ph-percent">-</span></div>
+            <div class="panel stat"><span class="label">Blocklist</span><span class="stat-value" id="ph-blocklist">-</span></div>
+            <div class="panel" id="panel-ph-chart">
+               <div class="panel-head"><span class="label">Queries - last 24h</span></div>
+               <div class="chart" id="chart-pihole"></div>
+            </div>
+         </div>
       </section>
    </main>
 

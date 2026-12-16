@@ -205,12 +205,6 @@ function formatUptime(seconds) {
    return parts.length > 0 ? parts.join(" ") : "0s";
 }
 
-const sources = {
-   system: { url: "/api/system", render: renderSystem, every:  1000, last: 0 },
-   clock:  { url: "/api/clock",  render: renderClock,  every: 60000, last: 0 },
-   docker: { url: "/api/docker", render: renderDocker, every:  5000, last: 0 },
-};
-
 const TIME_FORMAT = new Intl.DateTimeFormat("en-GB", {
    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
 });
@@ -363,6 +357,65 @@ document.querySelectorAll("#docker-sort button").forEach((b) => {
       drawDocker();
    });
 });
+
+const BARS = uPlot.paths.bars({ size: [0.9, Infinity] });
+const piholeChart = makePiholeChart();
+const NUMBER_FORMAT = new Intl.NumberFormat("en-GB");
+
+function makePiholeChart() {
+   const elem = document.getElementById("chart-pihole");
+   const chart = new uPlot(
+      {
+         width: elem.clientWidth,
+         height: elem.clientHeight,
+         legend: { show: false },
+         cursor: { show: false },
+         scales: {
+            x: { time: true },
+            y: { range: (u, min, max) => [0, Math.max(max, 1)] },
+         },
+         axes: [
+            { stroke: '#999', grid: { show: false }, size: 24 },
+            { stroke: '#999', grid: { stroke: "#2a2a2a" }, size: 40 }, 
+         ],
+         series: [
+            {},
+            { fill: '#555',    stroke: "transparent", paths: BARS, points: { show: false } },
+            { fill: '#e53935', stroke: "transparent", paths: BARS, points: { show: false } },
+         ],
+      },
+      [[], [], []],
+      elem
+   );
+
+   new ResizeObserver(() => {
+      chart.setSize({ width: elem.clientWidth, height: elem.clientHeight });
+   }).observe(elem);
+
+   return chart;
+}
+
+function renderPihole(data) {
+   const s = data.stats;
+   show("ph-total",     s ? NUMBER_FORMAT.format(s.total) : null);
+   show("ph-blocked",   s ? NUMBER_FORMAT.format(s.blocked) : null);
+   show("ph-percent",   s ? s.percent.toFixed(1) : null, "%");
+   show("ph-blocklist", s ? NUMBER_FORMAT.format(s.blocklist) : null);
+
+   const h = data.history ?? [];
+   piholeChart.setData([
+      h.map((p) => p.time),
+      h.map((p) => p.total),
+      h.map((p) => p.blocked),
+   ]);
+}
+
+const sources = {
+   system: { url: "/api/system", render: renderSystem, every:  1000, last: 0 },
+   clock:  { url: "/api/clock",  render: renderClock,  every: 60000, last: 0 },
+   docker: { url: "/api/docker", render: renderDocker, every:  5000, last: 0 },
+   pihole: { url: "/api/pihole", render: renderPihole, every: 10000, last: 0 },
+};
 
 let busy = false;
 async function refresh() {

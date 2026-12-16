@@ -222,3 +222,21 @@ body {
    color: #999;
    font-variant-numeric: tabular-nums;
 }
+
+/* pihole */
+.ph-grid {
+   height: 100%;
+   display: grid;
+   grid-template-columns: repeat(4, 1fr);
+   grid-template-rows: auto 1fr;
+   gap: 0.5rem;
+}
+#panel-ph-chart { grid-column: span 4; }
+
+.stat {
+   justify-content: center;
+}
+.stat-value {
+   font-size: 1.6rem;
+   font-variant-numeric: tabular-nums;
+}
