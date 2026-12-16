@@ -112,6 +112,13 @@ var httpClient = &http.Client{Timeout: 3 * time.Second}
 var netdataURL = getEnv("NETDATA_URL", "http://192.168.1.3:19999")
 var cpuTempSens = "sensors.temperature_coretemp-isa-0000_temp1_Package_id_0_input"
 
+func noCache(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		next.ServeHTTP(w, r)
+	})
+}
+
 // rounds 'x' to the second decimal place
 func round2(x float64) float64 {
 	return math.Round(x*100) / 100
@@ -794,7 +801,7 @@ func main() {
 	port := getEnv("PORT", "8082")
 
 	frontendDir := getEnv("FRONTEND_DIR", "./frontend")
-	mux.Handle("/", http.FileServer(http.Dir(frontendDir)))
+	mux.Handle("/", noCache(http.FileServer(http.Dir(frontendDir))))
 
 	log.Println("listening on :" + port)
 	log.Fatal(http.ListenAndServe(":"+port, mux))
