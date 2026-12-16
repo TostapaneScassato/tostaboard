@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -618,6 +619,169 @@ func handleDocker(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(resp)
 }
 
+/* pihole */
+type piholeSummary struct {
+	Queries struct {
+		Total 			int 	  `json:"total"`
+		Blocked 		   int 	  `json:"blocked"`
+		PercentBlocked float64 `json:"percent_blocked"`
+	} `json:"queries"`
+	Gravity struct {
+		DomainsBeingBlocked int `json:"domains_being_blocked"`
+	} `json:"gravity"`
+}
+type piholeHistory struct {
+	History []struct {
+		Timestamp int64 `json:"timestamp"`
+		Total		 int   `json:"total"`
+		Blocked   int   `json:"blocked"`
+	} `json:"history"`
+}
+
+type piholeResponse struct {
+	Stats    *piholeStats `json:"stats"`
+	History []piholePoint `json:"history"`
+}
+type piholeStats struct {
+	Total 	 int 		`json:"total"`
+	Blocked 	 int 		`json:"blocked"`
+	Percent 	 float64 `json:"percent"`
+	Blocklist int 		`json:"blocklist"`
+}
+type piholePoint struct {
+	Time 	  int64 `json:"time"`
+	Total   int   `json:"total"`
+	Blocked int   `json:"blocked"`
+}
+
+var piholeURL = getEnv("PIHOLE_URL", "192.168.1.3:8053")
+var piholePassword = getEnv("PIHOLE_PASSWORD", "")
+var (
+	piholeMu 		 sync.Mutex
+	piholeSID 		 string
+	piholeNextLogin time.Time
+)
+
+func piholeLogin() (string, error) {
+	if piholePassword == "" {
+		return "", fmt.Errorf("PIHOLE_PASSWORD must be set")
+	}
+
+	body, err := json.Marshal(map[string]string{"password": piholePassword})
+	if err != nil {
+		return "", err
+	}
+
+	resp, err := httpClient.Post(piholeURL+"/api/auth", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return "", fmt.Errorf("pi-hole login request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("pi-hole login returned status %d", resp.StatusCode)
+	}
+
+	var auth struct {
+		Session struct {
+			Valid bool 	 `json:"valid"`
+			SID 	string `json:"sid"`
+		} `json:"session"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&auth); err != nil {
+		return "", fmt.Errorf("invalid json from pi-hole login: %w", err)
+	}
+	if !auth.Session.Valid || auth.Session.SID == "" {
+		return "", fmt.Errorf("pi-hole login returned no valid session")
+	}
+	return auth.Session.SID, nil
+}
+
+func piholeRequest(path, sid string, target any) (int, error) {
+	req, err := http.NewRequest(http.MethodGet, piholeURL+path, nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("X-FTL-SID", sid)
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("request to pi-hole failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return resp.StatusCode, nil
+	}
+	if err := json.NewDecoder(resp.Body).Decode(target); err != nil {
+		return 0, fmt.Errorf("invalid json from pi-hole for %s: %w", path, err)
+	}
+	return http.StatusOK, nil
+}
+
+func piholeGet(path string, target any) error {
+	piholeMu.Lock()
+	defer piholeMu.Unlock()
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		if piholeSID == "" {
+			if time.Now().Before(piholeNextLogin) {
+				return fmt.Errorf("waiting before retrying the pi-hole login")
+			}
+			sid, err := piholeLogin()
+			if err != nil {
+				piholeNextLogin = time.Now().Add(time.Minute)
+				return err
+			}
+			piholeSID = sid
+		}
+
+		status, err := piholeRequest(path, piholeSID, target)
+		if err != nil {
+			return err
+		}
+		if status == http.StatusUnauthorized {
+			piholeSID = ""
+			continue
+		}
+		if status != http.StatusOK {
+			return fmt.Errorf("pi-hole returned status %d for %s", status, path)
+		}
+		return nil
+	}
+	return fmt.Errorf("pi-hole rejected a fresh session for %s", path)
+}
+
+func handlePihole(w http.ResponseWriter, r *http.Request) {
+	var resp piholeResponse
+	var summary piholeSummary
+
+	if err := piholeGet("/api/stats/summary", &summary); err != nil {
+		log.Println("pihole summary:", err)
+	} else {
+		resp.Stats = &piholeStats{
+			Total: summary.Queries.Total,
+			Blocked: summary.Queries.Blocked,
+			Percent: round2(summary.Queries.PercentBlocked),
+			Blocklist: summary.Gravity.DomainsBeingBlocked,
+		}
+	}
+
+	var history piholeHistory
+	if err := piholeGet("/api/history", &history); err != nil {
+		log.Println("pihole history:", err)
+	} else {
+		resp.History = []piholePoint{}
+		for _, p := range history.History {
+			resp.History = append(resp.History, piholePoint{Time: p.Timestamp, Total: p.Total, Blocked: p.Blocked})
+		}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(resp)
+}
+
 /* main */
 func main() {
 	mux := http.NewServeMux()
@@ -625,6 +789,7 @@ func main() {
 	mux.HandleFunc("GET /api/system", handleSystem)
 	mux.HandleFunc("GET /api/clock", handleClock)
 	mux.HandleFunc("GET /api/docker", handleDocker)
+	mux.HandleFunc("GET /api/pihole", handlePihole)
 
 	port := getEnv("PORT", "8082")
 
